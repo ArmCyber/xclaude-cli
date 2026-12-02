@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-01)
 
 - `xclaude rename <name> <new-name>` renames an account. Its folder moves to the new name with its settings and defaults, and on Linux its login; its tmux sessions follow. On macOS the login is tied to the folder's path, so the account is logged out first, after a confirmation, and logs in again. It refuses while anything still runs in the account, and like `rm` it leaves a folder of links under the old name, so old conversations can still open their saved long outputs.
 - An account named `rename` from an earlier version still loads: `doctor` points it out, and `xclaude rename rename <new-name>` renames it.
