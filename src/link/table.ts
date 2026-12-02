@@ -66,7 +66,7 @@ export const PER_ACCOUNT: readonly string[] = [
   "ide",
 ];
 
-/** Claude Code's own state entries, as observed up to v2.1.311 (Appendix A in docs/architecture.md). */
+/** Claude Code's own state entries, as observed up to v2.1.333 (Appendix A in docs/architecture.md). */
 export const APPENDIX_A: readonly string[] = [
   ".claude.json",
   ".claude.json.backup",
@@ -85,6 +85,7 @@ export const APPENDIX_A: readonly string[] = [
   "policy-limits.json",
   "remote-settings.json",
   "hfi-auth.json",
+  "config.json",
   "daemon",
   "jobs",
   "teams",
