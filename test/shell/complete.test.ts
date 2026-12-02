@@ -49,7 +49,7 @@ describe("completion contexts", () => {
 
   it("offers commands and accounts first, with descriptions", () => {
     const r = values(["xclaude", ""]);
-    assert.deepEqual(r.values, ["add", "rm", "ls", "set", "tmux", "doctor", "shell", "guard", "help", "acme", "beta", "main"]);
+    assert.deepEqual(r.values, ["add", "rm", "rename", "ls", "set", "tmux", "doctor", "shell", "guard", "help", "acme", "beta", "main"]);
     assert.equal(r.items.find((i) => i.value === "acme")!.description, "account · opus · max");
     assert.equal(r.items.find((i) => i.value === "add")!.description, "add an account and log in");
     assert.deepEqual(values(["xclaude", "a"]).values, ["add", "acme"]);
@@ -120,7 +120,11 @@ describe("completion contexts", () => {
     fs.writeFileSync(path.join(ctx.paths.accounts, "acme.lock"), "");
     const rm = values(["xclaude", "rm", ""]);
     assert.deepEqual(rm.values, ["acme", "beta", "old"]);
-    assert.equal(rm.items.find((i) => i.value === "old")!.description, "leftover folder of a removed account");
+    assert.equal(rm.items.find((i) => i.value === "old")!.description, "leftover folder of a former account");
+    // rename: an account (never main), then a new name, which is free text.
+    assert.deepEqual(values(["xclaude", "rename", ""]).values, ["acme", "beta"]);
+    assert.deepEqual(values(["xclaude", "rename", "acme", ""]).values, []);
+    assert.deepEqual(values(["xclaude", "rename", "acme", "-"]).values, ["-y"]);
     assert.deepEqual(values(["xclaude", "add", "new", "--model", "s"]).values, ["sonnet", "sonnet[1m]"]);
     assert.deepEqual(values(["xclaude", "add", ""]).values, []);
     assert.deepEqual(values(["xclaude", "add", "new", "--"]).values, ["--model", "--effort", "--args", "--inherit"]);

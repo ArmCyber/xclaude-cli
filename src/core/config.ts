@@ -9,7 +9,7 @@ export const EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultracode"] as
 export type Effort = (typeof EFFORTS)[number];
 
 /** xclaude's own commands. */
-export const COMMANDS = ["add", "rm", "ls", "set", "tmux", "doctor", "shell", "guard", "help"] as const;
+export const COMMANDS = ["add", "rm", "rename", "ls", "set", "tmux", "doctor", "shell", "guard", "help"] as const;
 
 /** The reserved name of the main identity, the login stored in ~/.claude itself. */
 export const MAIN = "main";
@@ -58,10 +58,14 @@ export function isEffort(value: string): value is Effort {
   return (EFFORTS as readonly string[]).includes(value);
 }
 
-/** Why `name` can't be an account name, or null if it can. */
-export function accountNameProblem(name: string): string | null {
+/**
+ * Why `name` can't be an account name, or null if it can. With `existing`, for a
+ * name already in config.json or accounts/: one a later version made a command
+ * (rename) stays valid, so that account still loads and can be renamed.
+ */
+export function accountNameProblem(name: string, opts: { existing?: boolean } = {}): string | null {
   if (name === MAIN) return `"${MAIN}" is reserved for the main identity (xclaude set main --enable)`;
-  if ((COMMANDS as readonly string[]).includes(name)) return `"${name}" is reserved: it's an xclaude command`;
+  if (!opts.existing && (COMMANDS as readonly string[]).includes(name)) return `"${name}" is reserved: it's an xclaude command`;
   if (name.startsWith("-") || name.startsWith("_")) return `"${name}" is reserved: names can't start with - or _`;
   if (!ACCOUNT_NAME.test(name)) {
     return `"${name}" isn't a valid account name: use lowercase letters, digits and dashes, start with a letter, at most 32 characters`;
@@ -119,7 +123,7 @@ export function validateConfig(raw: unknown): Config {
   if (!isObject(accountsRaw)) throw new ConfigProblem("accounts must be an object");
   const accounts: Record<string, Defaults> = {};
   for (const [name, value] of Object.entries(accountsRaw)) {
-    const problem = accountNameProblem(name);
+    const problem = accountNameProblem(name, { existing: true });
     if (problem) throw new ConfigProblem(`accounts: ${problem}`);
     accounts[name] = parseDefaults(value, `accounts.${name}.`);
   }
@@ -195,6 +199,13 @@ export function loadConfig(paths: Paths, opts: { create: boolean }): LoadedConfi
 export function saveConfig(paths: Paths, config: Config): void {
   ensureXHome(paths);
   writeFileAtomic(paths.config, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, fsync: true });
+}
+
+/** Gives an account a new name, keeping its defaults and its place in the order. */
+export function renameAccount(config: Config, from: string, to: string): void {
+  const accounts: Record<string, Defaults> = {};
+  for (const [name, defaults] of Object.entries(config.accounts)) accounts[name === from ? to : name] = defaults;
+  config.accounts = accounts;
 }
 
 /** Enabled identities, in config order; the main identity last, when enabled. */

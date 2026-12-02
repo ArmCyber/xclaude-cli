@@ -34,7 +34,8 @@ Update with `npm i -g xclaude-cli@latest`; xclaude checks npm once a day and pri
 | `xclaude set main --enable\|--disable` | use the login in `~/.claude` (plain `claude`'s) as the account `main` |
 | `xclaude ls` | accounts with their login, defaults and config dir |
 | `xclaude rm <name> [--keep-login] [-y]` | remove an account and log it out; its folder keeps its links, so its old conversations still open their saved long outputs, and files of its own, such as a `CLAUDE.md` you edited with `/memory`. Run it on the name again to delete that folder (only once it holds nothing but links) |
-| `xclaude rm --leftovers [-y]` | delete the leftover folders of all removed accounts, after a confirmation |
+| `xclaude rm --leftovers [-y]` | delete the leftover folders of all removed and renamed accounts, after a confirmation |
+| `xclaude rename <name> <new-name> [-y]` | rename an account: its folder, settings, defaults and tmux sessions follow, and on Linux its login. On macOS the login is tied to the folder's path, so the account is logged out first (after a confirmation) and you log in again. Quit the account's sessions first. Like `rm`, it leaves a folder of links under the old name for old conversations |
 | `xclaude tmux new\|attach\|ls\|kill` | Claude Code in tmux sessions, by label |
 | `xclaude shell install\|uninstall [--bash] [--zsh]` | completion (and the guard) in your shell |
 | `xclaude shell completion bash\|zsh` | print the completion script, to load it some other way |
@@ -77,7 +78,7 @@ Sharing works by linking each account's directories into `~/.claude`, which plai
 
 ## Files
 
-- `~/.xclaude/config.json` holds accounts, defaults and settings. Most of it is edited through the commands; by hand you can add `share.add` / `share.remove` (extra directories to share, or built-in ones to stop sharing), `claudePath` (a fixed `claude` binary) and `tmux.statusRight` ([docs/architecture.md](docs/architecture.md#2-layout) has the format). `~/.xclaude/accounts/<name>/` is each account's `CLAUDE_CONFIG_DIR` (`xclaude ls` prints it, e.g. for an editor's environment settings). `XCLAUDE_HOME` moves `~/.xclaude`; set it before adding accounts, since on macOS the login is tied to the exact directory path and moving it later means logging in again.
+- `~/.xclaude/config.json` holds accounts, defaults and settings. Most of it is edited through the commands; by hand you can add `share.add` / `share.remove` (extra directories to share, or built-in ones to stop sharing), `claudePath` (a fixed `claude` binary) and `tmux.statusRight` ([docs/architecture.md](docs/architecture.md#2-layout) has the format). `~/.xclaude/accounts/<name>/` is each account's `CLAUDE_CONFIG_DIR` (`xclaude ls` prints it, e.g. for an editor's environment settings; after `xclaude rename`, use the new one there). `XCLAUDE_HOME` moves `~/.xclaude`; set it before adding accounts, since on macOS the login is tied to the exact directory path and moving it later means logging in again.
 - `~/.claude` stays the shared store; nothing in it moves.
 
 ## Uninstall

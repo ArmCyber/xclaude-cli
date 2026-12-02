@@ -11,6 +11,7 @@ import {
   inherits,
   loadConfig,
   parseConfig,
+  renameAccount,
   saveConfig,
 } from "../../src/core/config.ts";
 import { XError } from "../../src/core/errors.ts";
@@ -33,12 +34,28 @@ describe("account names", () => {
   });
 
   it("rejects reserved names and bad patterns", () => {
-    for (const bad of ["main", "add", "rm", "ls", "set", "tmux", "doctor", "shell", "guard", "help", "-x", "_x", "__complete"]) {
+    for (const bad of ["main", "add", "rm", "rename", "ls", "set", "tmux", "doctor", "shell", "guard", "help", "-x", "_x", "__complete"]) {
       assert.match(accountNameProblem(bad)!, /reserved/, bad);
     }
     for (const bad of ["Acme", "2org", "a_b", "a.b", "", "a".repeat(33), "a b"]) {
       assert.match(accountNameProblem(bad)!, /isn't a valid account name/, bad);
     }
+  });
+
+  it("keeps an existing account whose name became a command, so it can be renamed", () => {
+    assert.equal(accountNameProblem("rename", { existing: true }), null);
+    assert.match(accountNameProblem("main", { existing: true })!, /reserved/);
+    assert.match(accountNameProblem("Acme", { existing: true })!, /isn't a valid account name/);
+    assert.deepEqual(Object.keys(parse({ accounts: { rename: {}, acme: {} } }).accounts), ["rename", "acme"]);
+  });
+});
+
+describe("renameAccount", () => {
+  it("keeps the defaults and the place in the order", () => {
+    const c = parse({ accounts: { a: {}, acme: { model: "opus", inherit: true }, z: {} } });
+    renameAccount(c, "acme", "work");
+    assert.deepEqual(Object.keys(c.accounts), ["a", "work", "z"]);
+    assert.deepEqual(c.accounts.work, { model: "opus", effort: null, args: [], inherit: true });
   });
 });
 

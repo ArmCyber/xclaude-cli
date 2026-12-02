@@ -104,3 +104,18 @@ export function forgetAccount(state: State, account: string): void {
   state.inheritNoted = state.inheritNoted.filter((name) => name !== account);
   delete state.credentialNoted[account];
 }
+
+/** Moves every mention of an account to its new name, after dropping what's left of an earlier account of that name. */
+export function renameInState(state: State, from: string, to: string): void {
+  forgetAccount(state, to);
+  for (const [dir, name] of Object.entries(state.lastAccountByDir)) {
+    if (name === from) state.lastAccountByDir[dir] = to;
+  }
+  if (state.lastUsedAccount === from) state.lastUsedAccount = to;
+  for (const key of ["seenUnknownEntries", "listedPlugins", "turnedOnPlugins", "credentialNoted"] as const) {
+    if (!Object.hasOwn(state[key], from)) continue;
+    state[key][to] = state[key][from]!;
+    delete state[key][from];
+  }
+  state.inheritNoted = state.inheritNoted.map((name) => (name === from ? to : name));
+}

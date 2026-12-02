@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Paths, resolvePaths } from "../../src/core/paths.ts";
-import { emptyState, forgetAccount, loadState, recordUse, saveState, updateState } from "../../src/core/state.ts";
+import { emptyState, forgetAccount, loadState, recordUse, renameInState, saveState, updateState } from "../../src/core/state.ts";
 import { removeTemp, tempDir } from "../helpers/tmp.ts";
 
 let root: string;
@@ -67,6 +67,26 @@ describe("state", () => {
     assert.deepEqual(s.listedPlugins, {});
     assert.deepEqual(s.inheritNoted, ["other"]);
     assert.deepEqual(s.credentialNoted, { other: ["CLAUDE_CODE_OAUTH_TOKEN"] });
+  });
+
+  it("moves every mention of a renamed account, and drops what an earlier account of the new name left", () => {
+    const s = emptyState();
+    recordUse(s, "/x", "acme");
+    recordUse(s, "/y", "work");
+    recordUse(s, "/z", "acme");
+    s.seenUnknownEntries = { acme: ["foo"], work: ["stale"] };
+    s.listedPlugins = { acme: ["a@m"], other: ["o@m"] };
+    s.turnedOnPlugins = { acme: ["b@m"] };
+    s.inheritNoted = ["acme", "other", "work"];
+    s.credentialNoted = { acme: ["ANTHROPIC_API_KEY"], work: ["CLAUDE_CODE_OAUTH_TOKEN"] };
+    renameInState(s, "acme", "work");
+    assert.deepEqual(s.lastAccountByDir, { "/x": "work", "/z": "work" });
+    assert.equal(s.lastUsedAccount, "work");
+    assert.deepEqual(s.seenUnknownEntries, { work: ["foo"] });
+    assert.deepEqual(s.listedPlugins, { other: ["o@m"], work: ["a@m"] });
+    assert.deepEqual(s.turnedOnPlugins, { work: ["b@m"] });
+    assert.deepEqual(s.inheritNoted, ["work", "other"]);
+    assert.deepEqual(s.credentialNoted, { work: ["ANTHROPIC_API_KEY"] });
   });
 
   it("updateState reads, changes and writes", () => {

@@ -1,11 +1,11 @@
-// Leftover folders of removed accounts: what counts as one, and what rm keeps.
+// Leftover folders of removed and renamed accounts: what counts as one, and what rm and rename keep.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { defaultConfig } from "../../src/core/config.ts";
 import { resolvePaths } from "../../src/core/paths.ts";
-import { keepOnlyLinks, leftoverNames, strayFolders } from "../../src/link/leftover.ts";
+import { keepOnlyLinks, leaveLinks, leftoverNames, strayFolders } from "../../src/link/leftover.ts";
 import { STUB_TEXT } from "../../src/link/stub.ts";
 import { shareTable } from "../../src/link/table.ts";
 import { SWITCHES } from "../../src/switches.ts";
@@ -89,5 +89,47 @@ describe("keepOnlyLinks", () => {
     fs.symlinkSync(paths.store, dir);
     assert.throws(() => keepOnlyLinks(dir, table()), /is a symlink/);
     assert.ok(fs.existsSync(path.join(paths.store, "projects")));
+  });
+});
+
+describe("leaveLinks", () => {
+  it("makes a folder with only the moved folder's links into ~/.claude, which counts as a leftover", () => {
+    const paths = setup();
+    const moved = path.join(paths.accounts, "work");
+    fs.mkdirSync(moved);
+    fs.symlinkSync(path.join(paths.store, "projects"), path.join(moved, "projects"));
+    fs.symlinkSync(path.join(paths.store, "history.jsonl"), path.join(moved, "history.jsonl"));
+    fs.writeFileSync(path.join(moved, ".credentials.json"), "{}");
+    fs.mkdirSync(path.join(moved, "skills")); // a real folder where a link belongs: it moved, and isn't copied
+    fs.symlinkSync("/elsewhere", path.join(moved, "statusline.sh")); // not a shared name
+    const dir = path.join(paths.accounts, "acme");
+    assert.equal(leaveLinks(dir, moved, table()), true);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["history.jsonl", "projects"]);
+    assert.equal(fs.readlinkSync(path.join(dir, "projects")), path.join(paths.store, "projects"));
+    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    const config = defaultConfig();
+    config.accounts.work = { model: null, effort: null, args: [] };
+    assert.deepEqual(leftoverNames(paths, config), ["acme"]);
+  });
+
+  it("makes nothing without links, or when the name was taken meanwhile", () => {
+    const paths = setup();
+    const moved = path.join(paths.accounts, "work");
+    fs.mkdirSync(moved);
+    const dir = path.join(paths.accounts, "acme");
+    assert.equal(leaveLinks(dir, moved, table()), false);
+    assert.equal(fs.existsSync(dir), false);
+    fs.symlinkSync(path.join(paths.store, "projects"), path.join(moved, "projects"));
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "mine"), "x");
+    assert.equal(leaveLinks(dir, moved, table()), false);
+    assert.deepEqual(fs.readdirSync(dir), ["mine"]);
+  });
+
+  it("counts a folder named after a later command as a leftover, so rm can delete it", () => {
+    const paths = setup();
+    fs.mkdirSync(path.join(paths.accounts, "rename"));
+    fs.symlinkSync(path.join(paths.store, "projects"), path.join(paths.accounts, "rename", "projects"));
+    assert.deepEqual(leftoverNames(paths, defaultConfig()), ["rename"]);
   });
 });

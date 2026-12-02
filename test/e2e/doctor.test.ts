@@ -204,7 +204,7 @@ describe("doctor", () => {
     assert.doesNotMatch(res.stdout, /CLAUDE_CODE_REMOTE_MEMORY_DIR/, "accounts keep their memory in ~/.claude anyway");
   });
 
-  it("notes removed accounts' leftover folders, and warns about folders that aren't one", () => {
+  it("notes former accounts' leftover folders, and warns about folders that aren't one", () => {
     fs.mkdirSync(path.join(sb.xhome, "accounts", "old"));
     fs.symlinkSync(sb.store, path.join(sb.xhome, "accounts", "old", "projects"));
     fs.mkdirSync(path.join(sb.xhome, "accounts", "stray", "projects"), { recursive: true });
@@ -212,7 +212,7 @@ describe("doctor", () => {
     fs.symlinkSync(sb.root, path.join(sb.xhome, "accounts", "linked"));
     fs.writeFileSync(path.join(sb.xhome, "accounts", "acme.lock"), "");
     const res = doctor();
-    assert.match(res.stdout, /· ~\/\.xclaude\/accounts\/old: links kept from the removed account old, for its old conversations; delete with: xclaude rm old/);
+    assert.match(res.stdout, /· ~\/\.xclaude\/accounts\/old: links kept from the former account old, for its old conversations; delete with: xclaude rm old/);
     assert.match(res.stdout, /! ~\/\.xclaude\/accounts\/stray isn't an account but holds more than links \(projects\): `xclaude add stray` takes it back/);
     assert.match(res.stdout, /· ~\/\.xclaude\/accounts\/work\.bak isn't an account folder \(that name couldn't be one\)/);
     assert.match(res.stdout, /! ~\/\.xclaude\/accounts\/linked is a symlink; xclaude only manages real folders there/);

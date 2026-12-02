@@ -34,12 +34,13 @@ src/link/           table (share table), repair (per-entry states and actions), 
                     directory merge), history (history merge), stub, unknown, normalize,
                     inherit (~/.claude/settings.json merged into each account), mcp
                     (~/.claude.json's MCP servers passed with --mcp-config), plugins
-                    (other logins' plugins, listed as off), leftover (what rm keeps
-                    of a removed account)
-src/claude/         resolve (find claude), help (parse and cache --help), auth (auth status, runClaude)
+                    (other logins' plugins, listed as off), leftover (what rm and rename
+                    keep under an account's old name)
+src/claude/         resolve (find claude), help (parse and cache --help), auth (auth status, runClaude),
+                    running (the processes running under a config dir)
 src/launch/         launch pipeline, args, env, exec (execve, spawn fallback, runChild), picker,
                     inherit-question (asks once whether an account takes ~/.claude's setup)
-src/commands/       add, set, ls, rm, tmux, shell, guard, doctor, help,
+src/commands/       add, set, ls, rm, rename, tmux, shell, guard, doctor, help,
                     hidden (__complete, __names, __update-check),
                     defaults (--model/--effort/--args parsing shared by add and set)
 src/tmux/           client (env stripping, `;` escaping), sessions, claude-state (CLAUDE column)

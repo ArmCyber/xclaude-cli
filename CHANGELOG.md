@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `xclaude rename <name> <new-name>` renames an account. Its folder moves to the new name with its settings and defaults, and on Linux its login; its tmux sessions follow. On macOS the login is tied to the folder's path, so the account is logged out first, after a confirmation, and logs in again. It refuses while anything still runs in the account, and like `rm` it leaves a folder of links under the old name, so old conversations can still open their saved long outputs.
+- An account named `rename` from an earlier version still loads: `doctor` points it out, and `xclaude rename rename <new-name>` renames it.
+
 ## 0.2.2 (2026-10-27)
 
 - Accounts save Claude's auto memory straight into `~/.claude`, the folder plain `claude` uses, so saving a memory no longer asks for permission, in auto mode or any other. From Claude Code 2.1.280 on, a save through an account's link into `~/.claude` waited for a person's yes. Plan mode in an account still asks before it saves a plan file.

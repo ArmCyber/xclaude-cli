@@ -1,5 +1,7 @@
-// add, set, ls and rm, end to end with the fake claude.
+// add, set, ls, rm and rename, end to end with the fake claude.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -484,6 +486,186 @@ describe("rm", () => {
     assert.equal(res.status, 2);
     assert.match(res.stderr, /main identity isn't removable/);
     assert.ok(fs.existsSync(accDir("acme")));
+  });
+});
+
+describe("rename", () => {
+  beforeEach(() => {
+    fs.mkdirSync(sb.store, { recursive: true });
+    fs.writeFileSync(path.join(sb.store, "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(ls:*)"] } }));
+    sb.run(["add", "acme", "--model", "opus", "--inherit", "on"], { env: { FAKE_CLAUDE_LOGIN: login("a@acme.com") } });
+    sb.run(["add", "other", "--inherit", "off"], { env: { FAKE_CLAUDE_LOGIN: login("o@other.com", "org-2") } });
+    sb.run(["acme", "-p", "x"], { cwd: sb.root });
+  });
+
+  const state = () => JSON.parse(fs.readFileSync(path.join(sb.xhome, "state.json"), "utf8"));
+  const onlyLinks = (dir: string) => {
+    const names = fs.readdirSync(dir);
+    assert.ok(names.includes("projects") && names.includes("history.jsonl"), names.join(" "));
+    assert.ok(names.every((n) => fs.lstatSync(path.join(dir, n)).isSymbolicLink()), `only links: ${names.join(" ")}`);
+  };
+
+  it("moves the folder with its settings, defaults and state, and keeps links under the old name", () => {
+    fs.writeFileSync(path.join(accDir("acme"), "projects", "keep.jsonl"), "conversation");
+    fs.writeFileSync(path.join(accDir("acme"), "statusline.sh"), "echo hi");
+    fs.writeFileSync(`${accDir("acme")}.lock`, "");
+    const before = sb.fakeCalls().length;
+    const res = sb.run(["rename", "acme", "work", "-y"]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stderr, /renamed acme to work; its config dir is now ~\/\.xclaude\/accounts\/work/);
+    assert.deepEqual(Object.keys(config().accounts), ["work", "other"], "same place in the order");
+    assert.deepEqual(config().accounts.work, { model: "opus", effort: null, args: [], inherit: true });
+    assert.equal(fs.readFileSync(path.join(accDir("work"), "statusline.sh"), "utf8"), "echo hi");
+    assert.equal(fs.readFileSync(path.join(accDir("work"), "projects", "keep.jsonl"), "utf8"), "conversation");
+    // Paths recorded through the old folder (saved tool outputs) still resolve.
+    onlyLinks(accDir("acme"));
+    assert.equal(fs.readFileSync(path.join(accDir("acme"), "projects", "keep.jsonl"), "utf8"), "conversation");
+    assert.match(res.stderr, /~\/\.xclaude\/accounts\/acme keeps links into ~\/\.claude, so conversations from before can still open their saved long outputs; delete it with: xclaude rm acme/);
+    assert.equal(fs.existsSync(`${accDir("acme")}.lock`), false);
+    assert.ok(fs.existsSync(path.join(sb.xhome, "inherit", "work.json")), "what it took from ~/.claude/settings.json");
+    assert.equal(fs.existsSync(path.join(sb.xhome, "inherit", "acme.json")), false);
+    assert.equal(state().lastAccountByDir[sb.root], "work");
+    assert.equal(state().lastUsedAccount, "work");
+    // On Linux the login is a file in the folder and moves with it; on macOS it's a Keychain entry
+    // keyed to the old path, so the account is logged out under that path first.
+    const calls = sb.fakeCalls().slice(before);
+    if (process.platform === "darwin") {
+      assert.ok(calls.some((c) => c.argv.join(" ") === "auth logout" && c.env.CLAUDE_CONFIG_DIR === accDir("acme")));
+      assert.match(res.stderr, /log work in again with `xclaude work auth login`/);
+    } else {
+      assert.deepEqual(calls, [], "no claude calls");
+      assert.ok(fs.existsSync(path.join(accDir("work"), ".credentials.json")));
+      assert.match(sb.run(["ls"]).stdout, /^work +a@acme\.com/m);
+    }
+
+    assert.equal(sb.run(["work", "-p", "y"], { cwd: sb.root }).status, 0);
+    const launched = sb.fakeCalls().at(-1)!;
+    assert.equal(launched.env.CLAUDE_CONFIG_DIR, accDir("work"));
+    assert.equal(launched.env.XCLAUDE_ACCOUNT, "work");
+    assert.match(sb.run(["acme"]).stderr, /unknown account or command "acme"/);
+    assert.match(sb.run(["doctor"]).stdout, /accounts\/acme: links kept from the former account acme/);
+    assert.equal(sb.run(["rm", "acme", "-y"]).status, 0, "the leftover goes like any other");
+    assert.equal(fs.existsSync(accDir("acme")), false);
+  });
+
+  it("refuses while something still runs in the account, and changes nothing", async () => {
+    const child = spawn("/bin/sleep", ["30"], { env: { PATH: "/usr/bin:/bin", CLAUDE_CONFIG_DIR: accDir("acme") }, stdio: "ignore" });
+    try {
+      await once(child, "spawn");
+      const res = sb.run(["rename", "acme", "work"]);
+      assert.equal(res.status, 1, res.stderr);
+      assert.match(res.stderr, new RegExp(`not renaming acme: these still run as acme: ${child.pid} \\(sleep\\)\\. Quit its Claude Code sessions`));
+      assert.ok(config().accounts.acme);
+      assert.equal(config().accounts.work, undefined);
+      assert.ok(fs.existsSync(path.join(accDir("acme"), ".credentials.json")));
+      assert.equal(fs.existsSync(accDir("work")), false);
+      assert.ok(!sb.fakeCalls().some((c) => c.argv.join(" ") === "auth logout"));
+    } finally {
+      child.kill("SIGKILL");
+    }
+  });
+
+  it("takes over a removed account's leftover, and renaming back works the same way", () => {
+    sb.run(["rm", "other", "-y"]);
+    let res = sb.run(["rename", "acme", "other", "-y"]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(Object.keys(config().accounts), ["other"]);
+    assert.ok(fs.lstatSync(path.join(accDir("other"), "settings.json")).isFile(), "acme's own files moved in");
+    onlyLinks(accDir("acme"));
+    res = sb.run(["rename", "other", "acme", "-y"]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(Object.keys(config().accounts), ["acme"]);
+    assert.ok(fs.lstatSync(path.join(accDir("acme"), "settings.json")).isFile());
+    onlyLinks(accDir("other"));
+  });
+
+  it("refuses a new name whose folder holds more than links, or is a symlink", () => {
+    fs.mkdirSync(accDir("work"));
+    fs.writeFileSync(path.join(accDir("work"), ".credentials.json"), "{}");
+    let res = sb.run(["rename", "acme", "work", "-y"]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /accounts\/work already exists and holds more than links \(\.credentials\.json\); move it away, or pick another name/);
+    fs.rmSync(accDir("work"), { recursive: true });
+    fs.symlinkSync(sb.root, accDir("work"));
+    res = sb.run(["rename", "acme", "work", "-y"]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /accounts\/work already exists; move it away, or pick another name/);
+    assert.ok(config().accounts.acme);
+    assert.ok(fs.existsSync(path.join(accDir("acme"), ".credentials.json")));
+  });
+
+  it("validates before changing anything", () => {
+    const usage: Array<[string[], RegExp]> = [
+      [["rename"], /usage: xclaude rename <name> <new-name> \[-y\]/],
+      [["rename", "acme"], /usage: xclaude rename/],
+      [["rename", "acme", "b", "c"], /usage: xclaude rename/],
+      [["rename", "main", "x"], /the main identity is the login in ~\/\.claude, and its name is fixed/],
+      [["rename", "nope", "x"], /unknown account or command "nope"/],
+      [["rename", "acme", "acme"], /acme is already called that/],
+      [["rename", "acme", "Work"], /isn't a valid account name/],
+      [["rename", "acme", "tmux"], /reserved: it's an xclaude command/],
+      [["rename", "acme", "main"], /reserved for the main identity/],
+    ];
+    for (const [args, message] of usage) {
+      const res = sb.run(args);
+      assert.equal(res.status, 2, args.join(" "));
+      assert.match(res.stderr, message, args.join(" "));
+    }
+    const res = sb.run(["rename", "acme", "other", "-y"]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /account "other" already exists; pick another name/);
+    assert.deepEqual(Object.keys(config().accounts), ["acme", "other"]);
+  });
+
+  it("renames an account whose folder is gone without making one", () => {
+    fs.rmSync(accDir("acme"), { recursive: true });
+    assert.equal(sb.run(["rename", "acme", "work", "-y"]).status, 0);
+    assert.deepEqual(Object.keys(config().accounts), ["work", "other"]);
+    assert.equal(fs.existsSync(accDir("work")), false);
+    assert.equal(fs.existsSync(accDir("acme")), false);
+  });
+
+  it("keeps an account named like a newer command working, and renames it", () => {
+    const raw = config();
+    raw.accounts = { rename: raw.accounts.acme, other: raw.accounts.other };
+    fs.writeFileSync(path.join(sb.xhome, "config.json"), JSON.stringify(raw));
+    fs.renameSync(accDir("acme"), accDir("rename"));
+    assert.match(sb.run(["ls"]).stdout, /^rename /m, "the config still loads");
+    assert.match(sb.run(["doctor"]).stdout, /"rename" is also an xclaude command now, so launch it from the picker, or rename it: xclaude rename rename <new-name>/);
+    const res = sb.run(["rename", "rename", "acme", "-y"]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(Object.keys(config().accounts), ["acme", "other"]);
+    assert.equal(sb.run(["rm", "rename", "-y"]).status, 0, "its leftover can be deleted");
+    assert.equal(fs.existsSync(accDir("rename")), false);
+  });
+
+  it("moves its tmux sessions to the new name", async (t) => {
+    if (!needTmux(sb, t)) return;
+    const before = sb.fakeCalls().length;
+    sb.run(["tmux", "new", "api", "--detach", "acme"]);
+    // The session's shell runs `xclaude acme`, which starts the fake claude; wait until it has quit,
+    // since rename refuses while it runs.
+    let pid = 0;
+    await waitFor(() => {
+      pid = sb.fakeCalls().slice(before).find((c) => c.argv[0] !== "--help" && c.env.XCLAUDE_ACCOUNT === "acme")?.pid ?? 0;
+      return pid !== 0;
+    }, "claude to start in the session");
+    await waitFor(() => {
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch {
+        return true;
+      }
+    }, "claude to quit");
+    const res = sb.run(["rename", "acme", "work", "-y"]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stderr, /tmux sessions now on work: api \(a command already typed in them still says acme\)/);
+    assert.match(sb.run(["tmux", "ls"]).stdout, /^api +work /m);
+    assert.match(tmux(sb, ["list-sessions", "-F", "#{session_name}"]).stdout, /^xclaude-work_api$/m);
+    assert.match(tmux(sb, ["show-options", "-t", "xclaude-work_api", "-v", "status-right"]).stdout, /^\[work\] /);
+    // rm on the old name's leftover no longer sees a session of acme.
+    assert.equal(sb.run(["rm", "acme", "-y"]).status, 0);
   });
 });
 

@@ -218,3 +218,36 @@ export function accountSessionLabels(ctx: Ctx, account: string): string[] {
     return [];
   }
 }
+
+/**
+ * For rename: moves an account's sessions to its new name, in @xclaude_account
+ * (which tmux ls and rm go by), the session name and the [account] its status bar
+ * starts with. A shell's typed `xclaude <old name>` stays as it is. Best-effort:
+ * without tmux nothing happens, and a step that fails leaves the rest. Returns the
+ * labels of the sessions moved.
+ */
+export function renameAccountSessions(ctx: Ctx, from: string, to: string): string[] {
+  let tmux: Tmux;
+  let sessions: XSession[];
+  try {
+    tmux = new Tmux(ctx.env);
+    sessions = listSessions(tmux).filter((s) => s.account === from);
+  } catch {
+    return [];
+  }
+  const prefix = `[${from}] `;
+  for (const s of sessions) {
+    try {
+      tmux.run(["set-option", "-t", s.id, "@xclaude_account", to]);
+      tmux.run(["rename-session", "-t", s.id, sessionName(to, s.label)]);
+      const right = tmux.run(["show-options", "-t", s.id, "-v", "status-right"]);
+      if (right.code !== 0 || !right.stdout.startsWith(prefix)) continue;
+      tmux.run(["set-option", "-t", s.id, "status-right", `[${to}] ${right.stdout.replace(/\n$/, "").slice(prefix.length)}`]);
+      const length = Number(tmux.run(["show-options", "-t", s.id, "-v", "status-right-length"]).stdout.trim());
+      if (length) tmux.run(["set-option", "-t", s.id, "status-right-length", String(length + to.length - from.length)]);
+    } catch {
+      // keep going with the next session
+    }
+  }
+  return sessions.map((s) => s.label);
+}

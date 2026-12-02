@@ -1,18 +1,19 @@
-// Leftover folders of removed accounts. Claude Code records some paths
-// through the config dir it ran under, such as the saved output of a large tool
-// result, so `rm` keeps an account's links into ~/.claude: those paths keep working
-// after the account is gone. Running `rm` on the name again deletes them.
+// Leftover folders of removed and renamed accounts. Claude Code records some
+// paths through the config dir it ran under, such as the saved output of a large
+// tool result, so `rm` and `rename` keep an account's links into ~/.claude under
+// its old name: those paths keep working after the account is gone or moved.
+// Running `rm` on the old name deletes them.
 import fs from "node:fs";
 import path from "node:path";
 import { accountNameProblem, type Config } from "../core/config.ts";
-import { lstatOrNull, readFileOrNull, removeTree } from "../core/fsutil.ts";
+import { errCode, lstatOrNull, readFileOrNull, removeTree } from "../core/fsutil.ts";
 import { accountDir, type Paths } from "../core/paths.ts";
 import { STUB_TEXT } from "./stub.ts";
 import { HISTORY, isIgnored, isKnown, SHARED_DIRS, type ShareTable, STUB } from "./table.ts";
 
 /**
  * A folder in accounts/ that isn't an account in the config:
- * - `leftover`: holds only links, as `rm` leaves it, so it can be deleted;
+ * - `leftover`: holds only links, as `rm` and `rename` leave it, so it can be deleted;
  * - `content`: holds more than links (a login, real shared content, an interrupted merge…);
  * - `stray`: its name couldn't be an account's (a backup copy, say);
  * - `link`: the folder itself is a symlink.
@@ -46,7 +47,7 @@ export function strayFolders(paths: Paths, config: Config): Folder[] {
     if (!st) continue;
     if (st.isSymbolicLink()) out.push({ name, dir, kind: "link", entries: [] });
     else if (!st.isDirectory() || accounts.some((a) => a.dev === st.dev && a.ino === st.ino)) continue;
-    else if (accountNameProblem(name)) out.push({ name, dir, kind: "stray", entries: [] });
+    else if (accountNameProblem(name, { existing: true })) out.push({ name, dir, kind: "stray", entries: [] });
     else {
       const entries = fs.readdirSync(dir).filter((e) => e !== ".DS_Store" && !lstatOrNull(path.join(dir, e))?.isSymbolicLink());
       out.push({ name, dir, kind: entries.length ? "content" : "leftover", entries });
@@ -103,4 +104,24 @@ export function keepOnlyLinks(dir: string, table: ShareTable): { kept: boolean; 
   if (links || content.length) return { kept: true, content };
   fs.rmdirSync(dir);
   return { kept: false, content };
+}
+
+/**
+ * After a rename moved an account's folder from `dir` to `moved`: a new folder
+ * at `dir` with the same links into ~/.claude, so paths Claude Code recorded
+ * through the old name keep working. Nothing but those links goes in, so it's a
+ * leftover. Returns whether it was made (not when there were no links, or when
+ * something took the name meanwhile).
+ */
+export function leaveLinks(dir: string, moved: string, table: ShareTable): boolean {
+  const links = [...linkNames(table)].filter((name) => lstatOrNull(path.join(moved, name))?.isSymbolicLink());
+  if (!links.length) return false;
+  try {
+    fs.mkdirSync(dir, { mode: 0o700 });
+  } catch (e) {
+    if (errCode(e) === "EEXIST") return false;
+    throw e;
+  }
+  for (const name of links) fs.symlinkSync(fs.readlinkSync(path.join(moved, name)), path.join(dir, name));
+  return true;
 }

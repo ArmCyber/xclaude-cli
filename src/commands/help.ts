@@ -17,7 +17,8 @@ Commands:
   set <name>                  change an account's defaults
   set main --enable|--disable use the login in ~/.claude as the account "main"
   rm <name>                   remove an account and log it out
-  rm --leftovers              delete the folders removed accounts left behind
+  rm --leftovers              delete the folders former accounts left behind
+  rename <name> <new-name>    rename an account (on macOS, log in again)
   tmux new|attach|ls|kill     run Claude Code in tmux sessions, by label
   shell install|uninstall     completion (and the guard) in ~/.zshrc, ~/.bashrc
   shell completion bash|zsh   print the completion script to load elsewhere
@@ -73,8 +74,28 @@ delete that leftover folder, or --leftovers to delete every one, after a
 confirmation.
 
   --keep-login  don't log the account out
-  --leftovers   delete the leftover folders of all removed accounts
+  --leftovers   delete the leftover folders of all removed and renamed accounts
   -y            don't ask for confirmation
+`,
+  rename: `Usage: xclaude rename <name> <new-name> [-y]
+
+Renames an account. Its folder becomes ~/.xclaude/accounts/<new-name>, with
+its settings, defaults and, on Linux, its login; its tmux sessions follow.
+Conversations and shared content stay where they are, in ~/.claude.
+
+On macOS the login is tied to the folder's path, so after a confirmation the
+account is logged out first; log in again with xclaude <new-name> auth login.
+
+The old name's folder keeps its links into ~/.claude, so conversations from
+before can still open their saved long outputs; xclaude rm <name> deletes it.
+The new name can take over such a leftover folder of a removed account.
+
+Claude Code must not be running in the account: quit its sessions first,
+background ones too. Use the new folder wherever you set CLAUDE_CONFIG_DIR by
+hand, such as in an editor's settings.
+
+  -y    don't ask before logging out (macOS), and go on when running
+        sessions can't be checked for
 `,
   ls: `Usage: xclaude ls
 

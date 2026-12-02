@@ -30,6 +30,7 @@ export const MODEL_ALIASES: readonly string[] = ["default", "best", "fable", "op
 const COMMAND_DESCRIPTIONS: Record<string, string> = {
   add: "add an account and log in",
   rm: "remove an account",
+  rename: "rename an account",
   ls: "list accounts and logins",
   set: "change an account's defaults",
   tmux: "Claude Code in tmux sessions",
@@ -202,8 +203,10 @@ class Completer {
           { "--keep-login": null, "--leftovers": null, "-y": null },
           1,
           () => [...Object.keys(this.config.accounts), ...leftoverNames(this.ctx.paths, this.config)],
-          (n) => (this.config.accounts[n] ? this.describeIdentity(n) : "leftover folder of a removed account"),
+          (n) => (this.config.accounts[n] ? this.describeIdentity(n) : "leftover folder of a former account"),
         );
+      case "rename":
+        return this.own(rest, cur, { "-y": null }, 1, () => Object.keys(this.config.accounts));
       case "set":
         return this.own(
           rest,

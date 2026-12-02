@@ -13,6 +13,7 @@ import { parseOptions } from "../core/options.ts";
 import { accountDir, tildify } from "../core/paths.ts";
 import { loadState } from "../core/state.ts";
 import type { Ctx } from "../ctx.ts";
+import { isCommand } from "../grammar.ts";
 import { CREDENTIAL_VARS, identityEnv, LOGIN_VARS, setIn } from "../launch/env.ts";
 import { setupPreview } from "../launch/inherit-question.ts";
 import { inheritable, inheritSettings, inheritStatus, mainSettings } from "../link/inherit.ts";
@@ -206,6 +207,8 @@ export async function doctorCommand(ctx: Ctx, args: string[]): Promise<number> {
     if (name === MAIN) {
       report.add("info", "the main identity: the login in ~/.claude, never linked", 2);
     } else {
+      // A name taken by a newer command (rename) still loads, but `xclaude <name>` runs the command.
+      if (isCommand(name)) report.add("warn", `"${name}" is also an xclaude command now, so launch it from the picker, or rename it: xclaude rename ${name} <new-name>`, 2);
       const dir = accountDir(ctx.paths, name);
       const insp = lstatOrNull(dir)?.isSymbolicLink() ? null : inspectAccount(ctx.paths, name, table, true);
       if (!insp) {
@@ -288,7 +291,7 @@ export async function doctorCommand(ctx: Ctx, args: string[]): Promise<number> {
   for (const f of configProblem ? [] : strayFolders(ctx.paths, config)) {
     const where = t(f.dir);
     if (f.kind === "leftover") {
-      report.add("info", `${where}: links kept from the removed account ${f.name}, for its old conversations; delete with: xclaude rm ${f.name}`);
+      report.add("info", `${where}: links kept from the former account ${f.name}, for its old conversations; delete with: xclaude rm ${f.name}`);
     } else if (f.kind === "content") {
       report.add("warn", `${where} isn't an account but holds more than links (${f.entries.join(", ")}): \`xclaude add ${f.name}\` takes it back, or check it and delete it by hand`);
     } else if (f.kind === "stray") {

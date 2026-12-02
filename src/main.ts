@@ -5,10 +5,11 @@ import { guardCommand } from "./commands/guard.ts";
 import { helpText, wantsHelp } from "./commands/help.ts";
 import { completeCommand, namesCommand, updateCheckCommand } from "./commands/hidden.ts";
 import { lsCommand } from "./commands/ls.ts";
+import { renameCommand } from "./commands/rename.ts";
 import { rmCommand } from "./commands/rm.ts";
 import { setCommand } from "./commands/set.ts";
 import { shellCommand } from "./commands/shell.ts";
-import { accountSessionLabels, tmuxCommand } from "./commands/tmux.ts";
+import { accountSessionLabels, renameAccountSessions, tmuxCommand } from "./commands/tmux.ts";
 import { COMMANDS, loadConfig } from "./core/config.ts";
 import { EXIT_OK, XError } from "./core/errors.ts";
 import { tildify } from "./core/paths.ts";
@@ -84,6 +85,8 @@ export async function main(argv: string[], ctx: Ctx): Promise<number> {
           return lsCommand(ctx, config, action.args);
         case "rm":
           return rmCommand(ctx, config, action.args, (account) => accountSessionLabels(ctx, account));
+        case "rename":
+          return renameCommand(ctx, config, action.args, { moveSessions: (from, to) => renameAccountSessions(ctx, from, to) });
         case "tmux":
           return tmuxCommand(ctx, config, action.args);
         case "shell":
